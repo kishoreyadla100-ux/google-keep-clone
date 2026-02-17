@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Keep Pro - Drawing Edition By kishore</title>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500&display=swap" rel="stylesheet">
+    <style>
+        :root { --bg-color: #f1f3f4; --primary-yellow: #fbbc04; }
+        body { background-color: var(--bg-color); font-family: 'Roboto', sans-serif; margin: 0; }
+        
+        header { background: #fff; padding: 10px 24px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #dadce0; }
+        .btn-icon { background: transparent; border: none; padding: 10px; border-radius: 50%; cursor: pointer; font-size: 20px; display: flex; align-items: center; }
+        .btn-icon:hover { background: rgba(0,0,0,0.05); }
+        .btn-icon span { pointer-events: none; }
+
+        .create-container { max-width: 600px; margin: 32px auto; }
+        .create-box { background: #fff; border-radius: 8px; box-shadow: 0 1px 2px rgba(60,64,67,0.3); border: 1px solid #e0e0e0; padding: 8px; }
+        #img-preview { width: 100%; max-height: 300px; object-fit: contain; display: none; background: #fff; margin-bottom: 10px; }
+        
+        input, textarea { width: 100%; border: none; outline: none; padding: 12px; font-size: 16px; font-family: inherit; }
+        .create-actions { display: none; justify-content: space-between; align-items: center; padding: 5px 10px; }
+        .enter-btn { background: var(--primary-yellow); border: none; padding: 8px 20px; border-radius: 4px; cursor: pointer; font-weight: 500; }
+
+        /* DRAWING MODAL */
+        #drawing-modal {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: white; z-index: 2000; flex-direction: column;
+        }
+        canvas { background: white; cursor: crosshair; flex-grow: 1; touch-action: none; }
+        .draw-tools { padding: 15px; border-top: 1px solid #ddd; display: flex; gap: 10px; justify-content: center; }
+
+        #notes-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; padding: 20px; }
+        .note { background: #fff; border-radius: 8px; border: 1px solid #e0e0e0; overflow: hidden; position: relative; }
+        .note img { width: 100%; background: #fff; border-bottom: 1px solid #eee; }
+        .note-body { padding: 15px; }
+    </style>
+</head>
+<body>
+
+<header>
+    <div style="display:flex; align-items:center; gap:10px;"><span>💡</span><h1>Keep Pro</h1></div>
+    <button class="btn-icon" onclick="toggleTheme()"><span>🎨</span></button>
+</header>
+
+<div id="drawing-modal">
+    <div style="padding: 10px; border-bottom: 1px solid #eee; display: flex; justify-content: space-between;">
+        <button onclick="closeDrawing()" style="border:none; background:none; cursor:pointer; font-size:20px;">✕</button>
+        <strong>Canvas</strong>
+        <button onclick="saveDrawing()" style="background:var(--primary-yellow); border:none; padding:5px 15px; border-radius:4px; cursor:pointer;">Save Drawing</button>
+    </div>
+    <canvas id="canvas"></canvas>
+    <div class="draw-tools">
+        <input type="color" id="brush-color" value="#000000">
+        <input type="range" id="brush-size" min="1" max="20" value="5">
+        <button onclick="clearCanvas()">Clear</button>
+    </div>
+</div>
+
+<div class="create-container">
+    <div class="create-box" id="create-area">
+        <img id="img-preview">
+        <input id="title-in" type="text" placeholder="Title" style="display:none;">
+        <textarea id="content-in" placeholder="Take a note..." rows="1" onclick="expand()"></textarea>
+        
+        <div class="create-actions" id="action-bar">
+            <div style="display:flex;">
+                <label for="file-up" class="btn-icon" title="Add Image"><span>📂</span></label>
+                <input type="file" id="file-up" style="display: none;" accept="image/*">
+                <button class="btn-icon" onclick="openDrawing()" title="Draw"><span>🖌️</span></button>
+            </div>
+            <button class="enter-btn" onclick="saveNote()">Enter</button>
+        </div>
+    </div>
+</div>
+
+<div id="notes-grid"></div>
+
+
+
+<script>
+    let currentImg = "";
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    let drawing = false;
+
+    function expand() {
+        document.getElementById('title-in').style.display = "block";
+        document.getElementById('action-bar').style.display = "flex";
+        document.getElementById('content-in').rows = 3;
+    }
+
+    // --- DRAWING LOGIC ---
+    function toggleTheme() {
+    // List of official-style pastel backgrounds
+    const colors = [
+        '#f1f3f4', // Default Gray
+        '#fff475', // Yellow
+        '#ccff90', // Green
+        '#a7ffeb', // Teal
+        '#cbf0f8', // Blue
+        '#aecbfa', // Dark Blue
+        '#d7aefb', // Purple
+        '#fdcfe8'  // Pink
+    ];
+
+    const body = document.body;
+    
+    // Get the current color (converted to Hex for easy comparison)
+    let currentColor = rgb2hex(getComputedStyle(body).backgroundColor);
+    
+    // Find the next color in the list
+    let currentIndex = colors.indexOf(currentColor);
+    let nextIndex = (currentIndex + 1) % colors.length;
+    
+    // Apply it!
+    body.style.backgroundColor = colors[nextIndex];
+}
+
+// Essential helper function to translate "rgb(255, 255, 255)" into "#ffffff"
+function rgb2hex(rgb) {
+    if (!rgb || rgb.indexOf('rgb') === -1) return rgb;
+    rgb = rgb.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+    function hex(x) { return ("0" + parseInt(x).toString(16)).slice(-2); }
+    return "#" + hex(rgb[1]) + hex(rgb[2]) + hex(rgb[3]);
+}
+   let noteBeingEdited = null;
+
+// 1. Function to open the modal
+function openEdit(id) {
+    const all = JSON.parse(localStorage.getItem('keep_draw_data')) || [];
+    const note = all.find(n => n.id === id);
+    
+    if (note) {
+        noteBeingEdited = id;
+        document.getElementById('edit-title').value = note.title;
+        document.getElementById('edit-content').value = note.content;
+        document.getElementById('edit-modal').style.display = 'flex';
+    }
+}
+
+// 2. Function to close the modal
+function closeEdit() {
+    document.getElementById('edit-modal').style.display = 'none';
+    noteBeingEdited = null;
+}
+
+// 3. Function to save the changes
+function updateNote() {
+    const newTitle = document.getElementById('edit-title').value;
+    const newContent = document.getElementById('edit-content').value;
+    
+    let all = JSON.parse(localStorage.getItem('keep_draw_data')) || [];
+    
+    // Update the note in the array
+    all = all.map(n => {
+        if (n.id === noteBeingEdited) {
+            return { ...n, title: newTitle, content: newContent };
+        }
+        return n;
+    });
+    
+    localStorage.setItem('keep_draw_data', JSON.stringify(all));
+    
+    // Refresh the UI
+    location.reload(); 
+}
+    function openDrawing() {
+        document.getElementById('drawing-modal').style.display = "flex";
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight - 120;
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = '#000';
+    }
+
+    function closeDrawing() { document.getElementById('drawing-modal').style.display = "none"; }
+
+    function clearCanvas() { ctx.clearRect(0, 0, canvas.width, canvas.height); }
+
+    canvas.addEventListener('mousedown', startDraw);
+    canvas.addEventListener('mousemove', draw);
+    canvas.addEventListener('mouseup', stopDraw);
+    canvas.addEventListener('touchstart', (e) => startDraw(e.touches[0]));
+    canvas.addEventListener('touchmove', (e) => draw(e.touches[0]));
+    canvas.addEventListener('touchend', stopDraw);
+
+    function startDraw(e) { drawing = true; draw(e); }
+    function stopDraw() { drawing = false; ctx.beginPath(); }
+
+    function draw(e) {
+        if (!drawing) return;
+        ctx.lineWidth = document.getElementById('brush-size').value;
+        ctx.strokeStyle = document.getElementById('brush-color').value;
+        ctx.lineTo(e.clientX || e.pageX, (e.clientY || e.pageY) - 50);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(e.clientX || e.pageX, (e.clientY || e.pageY) - 50);
+    }
+
+    function saveDrawing() {
+        currentImg = canvas.toDataURL();
+        const pre = document.getElementById('img-preview');
+        pre.src = currentImg;
+        pre.style.display = "block";
+        closeDrawing();
+        expand();
+    }
+
+    // --- NOTE LOGIC ---
+    document.getElementById('file-up').onchange = (e) => {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+            currentImg = ev.target.result;
+            document.getElementById('img-preview').src = currentImg;
+            document.getElementById('img-preview').style.display = "block";
+            expand();
+        };
+        reader.readAsDataURL(e.target.files[0]);
+    };
+
+    function saveNote() {
+        const t = document.getElementById('title-in').value;
+        const c = document.getElementById('content-in').value;
+        if (!t && !c && !currentImg) return collapse();
+
+        const note = { id: Date.now(), title: t, content: c, img: currentImg };
+        const all = JSON.parse(localStorage.getItem('keep_draw_data')) || [];
+        all.push(note);
+        localStorage.setItem('keep_draw_data', JSON.stringify(all));
+        render(note);
+        reset();
+    }
+function render(n) {
+    const div = document.createElement('div');
+    div.className = 'note';
+    // Adding the onclick here allows you to click the note body to edit
+    div.innerHTML = `
+        ${n.img ? `<img src="${n.img}">` : ''}
+        <div class="note-body" onclick="openEdit(${n.id})" style="cursor:pointer">
+            <h3>${n.title || ""}</h3>
+            <p>${n.content || ""}</p>
+        </div>
+        <button class="btn-icon" style="float:right" onclick="deleteN(${n.id}, this)"><span>🗑️</span></button>
+    `;
+    document.getElementById('notes-grid').prepend(div);
+}
+    
+
+    function deleteN(id, btn) {
+        let all = JSON.parse(localStorage.getItem('keep_draw_data')) || [];
+        localStorage.setItem('keep_draw_data', JSON.stringify(all.filter(i => i.id !== id)));
+        btn.parentElement.remove();
+    }
+
+    function reset() {
+        document.getElementById('title-in').value = "";
+        document.getElementById('content-in').value = "";
+        document.getElementById('img-preview').style.display = "none";
+        currentImg = "";
+        collapse();
+    }
+
+    function collapse() {
+        document.getElementById('title-in').style.display = "none";
+        document.getElementById('action-bar').style.display = "none";
+        document.getElementById('content-in').rows = 1;
+    }
+
+    window.onload = () => {
+        const all = JSON.parse(localStorage.getItem('keep_draw_data')) || [];
+        all.forEach(n => render(n));
+    };
+</script>
+<div id="edit-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.5); z-index:3000; align-items:center; justify-content:center;">
+    <div class="create-box" style="width: 500px; margin: 0;">
+        <input id="edit-title" type="text" placeholder="Title">
+        <textarea id="edit-content" rows="5"></textarea>
+        <div style="display:flex; justify-content:flex-end; padding:10px; gap:10px;">
+            <button onclick="closeEdit()" style="background:#eee; border:none; padding:8px 15px; border-radius:4px; cursor:pointer;">Cancel</button>
+            <button onclick="updateNote()" style="background:var(--primary-yellow); border:none; padding:8px 15px; border-radius:4px; cursor:pointer;">Save Changes</button>
+        </div>
+    </div>
+</div>
+</body>
+</html>
